@@ -871,11 +871,8 @@
         <div class="form-grid">
           <div class="field"><label>Department / Restaurant · Contract Owner <span class="req">*</span></label><select class="select" data-add-owner>${ownerOptions}</select>
             ${F.department ? `<p class="hint">Department: <b>${esc(F.department)}</b></p>` : ""}</div>
-          <div class="field"><label>Send to (Station Owner) / ส่งให้ <span class="small muted">(ปิดในหน้า Add Case)</span></label><select class="select" disabled title="${ADD_OFF}"><option>Same as Contract Owner</option></select></div>
           <div class="field"><label>Add Case Date / วันที่รับเรื่อง</label><input class="input" type="date" data-add="add_case_date" value="${esc(start)}"></div>
           <div class="field full"><label>Remark / หมายเหตุ</label><textarea class="input" rows="2" data-add="remark">${esc(F.remark || "")}</textarea></div>
-          <div class="field full"><label>CC E-Mail / สำเนาถึง <span class="small muted">(ปิดในหน้า Add Case)</span></label><input class="input" disabled placeholder="${ADD_OFF}"></div>
-          <div class="field full"><label>Attachments / ไฟล์แนบ <span class="small muted">(ปิดในหน้า Add Case)</span></label><input class="input" disabled placeholder="${ADD_OFF}"></div>
         </div>
         <div class="summary-grid">
           <div class="kv"><span>Classification</span><strong>${esc(short(F.classification))}</strong></div>
@@ -894,12 +891,11 @@
     return prefix + String(max + 1).padStart(3, "0");
   }
 
-  const ADD_OFF = "ปิดใช้งานในหน้า Add Case · ส่งต่อ แนบไฟล์ และ CC ได้ที่ Update Status";
   async function submitAddCase() {
     const F = S.addForm;
     const missing = [["type", "Type of Contract"], ["name", "Contract Name"], ["owner", "Department / Contract Owner"]].filter(([k]) => !F[k]).map(x => x[1]);
     if (missing.length) return toast("กรุณากรอก: " + missing.join(", "), true);
-    // Send to, CC and Attachments are switched off on Add Case: the case starts with the Contract Owner, no CC, no files
+    // Add Case has no Send to, CC or Attachments: the case starts with the Contract Owner, no CC, no files
     const cc = [];
     const isConf = F.classification === CLASS_CONF;
     const match = activeTypes().find(t => t.classification === F.classification && t.type === F.type && (t.sub_type || "") === (F.sub_type || ""))
