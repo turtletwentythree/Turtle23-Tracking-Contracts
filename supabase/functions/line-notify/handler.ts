@@ -6,8 +6,11 @@
 // Rules (same as the Production system):
 //   * Status Update from the shared SLA engine (Total SLA vs working days since Add Case Date); only Y and R are sent,
 //     so the queue is exactly the Y + R of the Admin Dashboard
-//   * Scheduled run: a contract is sent at most once per day (line_notifications), and only when Automatic is On
-//   * Admin Send Now: sends every Y / R again (resend allowed)
+//   * A contract is sent at most once per day (line_notifications), whether by the 09:30 run or by Admin Send Now;
+//     the 09:30 run also needs Automatic On
+//   * A contract is written to line_notifications BEFORE its push (so a second run, a duplicate schedule or a run
+//     cut off half-way can never send it again), and the row is removed again if LINE refuses the push
+//     (quota used up, token refused...), so only pushes LINE accepted stay recorded
 //   * Master switch line_settings.sending_enabled = false: nothing is sent at all (scheduled or Send Now)
 //   * One run at a time (line_settings.run_lock_until)
 // No token is ever sent to the browser: LINE_CHANNEL_ACCESS_TOKEN, LINE_GROUP_ID, LINE_WEBHOOK_KEY are Supabase secrets.
@@ -106,7 +109,7 @@ async function sentToday(db: any, today: string) {
 
 // Rows for the Admin window (no LINE call)
 function previewRows(candidates: Candidate[], sent: any[]) {
-  const auto = new Set(sent.filter(r => r.source === "scheduled").map(r => r.contract_id));
+  const auto = new Set(sent.map(r => r.contract_id));
   return candidates.map(c => {
     const s = shown(c);
     return {
@@ -170,9 +173,9 @@ async function run(deps: Deps, db: any, source: "scheduled" | "admin", by: strin
   if (!to) throw new HttpError(400, "No LINE group yet: set LINE_GROUP_ID, or add the bot to the group and send a message there.");
   const result = await withLock(deps, db, async () => {
     const { candidates, counts } = queue(await loadAll(db), deps.createEngine, today);
-    const already = new Set((await sentToday(db, today)).filter(r => r.source === "scheduled").map(r => r.contract_id));
-    // Scheduled: at most once per contract per day; Admin Send Now: everything again
-    const list = source === "scheduled" ? candidates.filter(c => !already.has(c.contractId)) : candidates;
+    // At most once per contract per day, however it is sent (09:30 run, Send Now, a second schedule)
+    const already = new Set((await sentToday(db, today)).map(r => r.contract_id));
+    const list = candidates.filter(c => !already.has(c.contractId));
     let sent = 0, failed = 0; const errors: string[] = [];
     let stop = "";
     const pushes = buildPushes(list);
@@ -187,15 +190,25 @@ async function run(deps: Deps, db: any, source: "scheduled" | "admin", by: strin
     for (const p of pushes) {
       // Monthly quota used up or token refused: the next pushes would fail the same way, so do not call LINE again
       if (stop) { failed += p.items.length; continue; }
+      // Record first: if the record cannot be written, do not push (otherwise the next run would send it again)
+      const rows = p.items.map(c => ({ contract_id: c.contractId, sent_on: today, status_code: c.statusCode, source, sent_by: by }));
+      const claim = await db.from("line_notifications").insert(rows).select("id");
+      if (claim.error) {
+        stop = `line_notifications: ${claim.error.message} (nothing sent, so nothing is sent twice)`;
+        errors.push(stop); failed += p.items.length; continue;
+      }
       try {
         await push(deps, to, p.messages);
         sent += p.items.length;
-        const rows = p.items.map(c => ({ contract_id: c.contractId, sent_on: today, status_code: c.statusCode, source, sent_by: by }));
-        const { error } = await db.from("line_notifications").insert(rows);
-        if (error) errors.push(`line_notifications: ${error.message}`);
       } catch (e) {
         failed += p.items.length; const m = e instanceof Error ? e.message : String(e); errors.push(m);
         if (/HTTP (401|403|429)|secret is not set/.test(m)) stop = m;
+        // LINE refused: take the record back, so it counts as not sent today
+        const ids = (claim.data || []).map((r: any) => r.id);
+        if (ids.length) {
+          const { error } = await db.from("line_notifications").delete().in("id", ids);
+          if (error) errors.push(`line_notifications (undo): ${error.message}`);
+        }
       }
     }
     const summary = { source, today, queue: candidates.length, y: counts.Y, r: counts.R, sent, skipped: candidates.length - list.length, failed, errors, runAt: now.toISOString(), by };

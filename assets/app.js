@@ -1944,7 +1944,7 @@
     return `<section class="panel" id="line-panel"><div class="panel-head"><div><h2>LINE Notification <span class="tag tag-dark">Admin Only</span></h2><p>แจ้งเตือน Status Update Y=Delayed / R=Overdue เข้ากลุ่ม LINE ชุดเดียวกับ Dashboard</p></div>
       <div class="toolbar"><button class="btn" data-line-view ${pv ? "" : "disabled"}>${L.showMsg ? "ซ่อนข้อความ LINE" : "ดูข้อความ LINE"}</button>
       <button class="btn" data-line-refresh ${busy ? "disabled" : ""}>${L.loading ? "กำลังโหลด..." : "Refresh Preview"}</button>
-      <button class="btn btn-primary" data-line-send ${busy || !sendOn || noQuota || !rows.length || (!demo && !(st?.tokenSet && st?.groupSet)) ? "disabled" : ""}>${L.sending ? "กำลังส่ง..." : `Send Now (${rows.length})`}</button></div></div>
+      <button class="btn btn-primary" data-line-send ${busy || !sendOn || noQuota || !rows.some(r => !r.sentToday) || (!demo && !(st?.tokenSet && st?.groupSet)) ? "disabled" : ""}>${L.sending ? "กำลังส่ง..." : `Send Now (${rows.filter(r => !r.sentToday).length})`}</button></div></div>
       ${switchCard({ attr: "data-line-sending", on: sendOn, title: "การส่ง LINE Notification",
         sub: sendOn ? "เปิดอยู่: ส่งได้ทั้งอัตโนมัติ 09:30 และ Send Now" : "ปิดอยู่: ไม่มีข้อความใดถูกส่งเข้ากลุ่ม LINE (ทั้งอัตโนมัติและ Send Now)",
         onLabel: "เปิดส่ง", offLabel: "ปิดส่ง", meta: L.auto && "sending_enabled" in L.auto ? stamp(L.auto.sending_changed_by, L.auto.sending_changed_at) : L.auto || st ? "" : "กำลังโหลด...", disabled: (!L.auto && !st) || busy })}
@@ -1955,7 +1955,7 @@
         <tr><th style="width:220px">LINE Connection</th><td>${conn}</td></tr>
         <tr><th>Group</th><td><b>${LINE_GROUP}</b></td></tr>
         <tr><th>Schedule</th><td>ทุกวันจันทร์–ศุกร์ 09:30 (เวลาไทย) · LINE Sending ${sendOn ? `<span class="tag tag-green">On</span>` : `<span class="tag tag-red">Off</span>`} · Automatic ${L.auto?.auto_enabled ? `<span class="tag tag-green">On</span>` : `<span class="tag tag-red">Off</span>`}</td></tr>
-        <tr><th>Rules</th><td>ส่งเฉพาะ Y และ R · สัญญาที่ปิดแล้วไม่ส่ง · อัตโนมัติสูงสุด 1 ครั้งต่อสัญญาต่อวัน · Admin กด Send Now ส่งซ้ำได้ · สัญญาลับแสดงเฉพาะ Contract ID</td></tr>
+        <tr><th>Rules</th><td>ส่งเฉพาะ Y และ R · สัญญาที่ปิดแล้วไม่ส่ง · ส่งสูงสุด 1 ครั้งต่อสัญญาต่อวัน (ทั้งอัตโนมัติและ Send Now) · Send Now ส่งเฉพาะสัญญาที่วันนี้ยังไม่ได้ส่ง · สัญญาลับแสดงเฉพาะ Contract ID</td></tr>
         <tr><th>Dashboard check</th><td>${match || `<span class="muted">${L.loading ? "กำลังตรวจสอบ..." : "-"}</span>`}${L.at ? ` <span class="small muted">· Preview ณ ${esc(bkkTime(L.at))} (เวลาไทย)</span>` : ""}</td></tr>
         ${st && !demo && st.quota !== undefined ? `<tr><th>โควตาข้อความ LINE เดือนนี้</th><td>${lineQuota(st.quota)}</td></tr>` : ""}
         <tr><th>Last run</th><td>${esc(last)}${lastErr}</td></tr>
@@ -1971,7 +1971,7 @@
       <div class="table-wrap" style="max-height:600px"><table class="grid compact"><thead><tr><th>Contract</th><th>Contract Owner</th><th>Target</th><th>Status</th><th>Message</th><th>Send Now?</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td><b>${esc(r.contractId)}</b><div class="small muted">${esc(r.contractName)}</div></td><td>${esc(r.owner)}</td><td>${esc(r.target)}</td><td>${statusTag(r.statusCode)}</td>
         <td>${esc(r.message)}<div class="small muted">Action: ${esc(r.action)} · Due ${esc(r.dueDate)}</div></td>
-        <td>${r.sentToday ? `<span class="tag">Yes · อัตโนมัติส่งแล้ววันนี้</span>` : `<span class="tag tag-green">Yes</span>`}</td></tr>`).join("")
+        <td>${r.sentToday ? `<span class="tag">ส่งแล้ววันนี้</span>` : `<span class="tag tag-green">Yes</span>`}</td></tr>`).join("")
         || `<tr><td colspan="6" class="empty">${L.loading ? "กำลังโหลด..." : pv ? "ไม่มีสัญญาที่ต้องแจ้งเตือน" : "กด Refresh Preview"}</td></tr>`}</tbody></table></div></section>`;
   }
   // What LINE answered when a push failed, with what to do about it (the token itself is never shown)
